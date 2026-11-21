@@ -24,7 +24,6 @@ legacy/PDFComp.bat         以前のバッチ版（Ghostscript のインスト�
 
 ## 更新して公開するとき
 
-- `index.html`・`js/`・`vendor/`・`icons/` を変更したら、**`sw.js` 先頭の `VERSION` を必ず上げてから** push してください。上げないと、すでに使っている人の端末に古いファイルが残り続けます
 - ローカルで確かめるときは、リポジトリのルートで `python -m http.server 8765` を起動して http://localhost:8765/ を開きます（`file://` ではワーカーが動きません）
 
 ## テスト
