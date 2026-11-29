@@ -26,9 +26,8 @@ tools/build-local.mjs      ローカル版を作るスクリプト
 
 ## 更新して公開するとき
 
-- `index.html`・`js/`・`vendor/`・`icons/` を変更したら、**`sw.js` 先頭の `VERSION` を必ず上げてから** push してください。上げないと、すでに使っている人の端末に古いファイルが残り続けます
 - `index.html`・`js/`・`vendor/`・`icons/` を変更したら、**`node tools/build-local.mjs` でローカル版を作り直して一緒にコミット**してください。作り直し忘れは CI で検出します（出力は入力が同じなら毎回同じバイト列になります）
-- ローカルで確かめるときは、リポジトリのルートで `python -m http.server 8765` を起動して http://localhost:8765/ を開きます（`file://` ではワーカーが動きません）
+- ローカルで確かめるときは、リポジトリのルートで `python -m http.server 8765` を起動して http://localhost:8765/ を開きます（`file://` ではワーカーが動きません。ローカル版の `local/PDFComp.html` は `file://` で動くように作っています）
 
 ## テスト
 
