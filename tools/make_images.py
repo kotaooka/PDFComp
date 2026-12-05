@@ -1,20 +1,14 @@
-# アイコン（icons/*.png）と SNS 共有用画像（og.png）を作り直す
-#
-# 図案：書類（PDF）を上下から矢印で押し縮める形。
-# 文字は画像に焼き込むので、日本語フォントは Noto Sans CJK JP を使う（.ttc の index=0 が JP）。
-# 実行: python tools/make_images.py [Noto Sans CJK のフォルダ]
-#   既定は /usr/share/fonts/opentype/noto（Windows なら NotoSansCJK-*.ttc を置いたフォルダを指定）
 import pathlib, sys
 from PIL import Image, ImageDraw, ImageFont
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 FONT_DIR = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/noto")
-SS = 4  # 縮小前の倍率（アンチエイリアス用）
+SS = 4
 
-ACCENT = (29, 92, 150)       # #1d5c96（kotaooka.github.io のツール共通のアクセント色）
+ACCENT = (29, 92, 150)
 WHITE = (255, 255, 255)
-GREEN = (87, 196, 131)       # 矢印（縮む）
-RED = (214, 69, 60)          # PDF の帯
+GREEN = (87, 196, 131)
+RED = (214, 69, 60)
 
 
 def font(weight, size):
@@ -25,14 +19,12 @@ def font(weight, size):
 
 def motif(d, ox, oy, s, label_font=None):
     """1 辺 s の正方形に、押し縮められた書類と上下の矢印を描く"""
-    w = s * 0.50                     # 書類の幅
-    h = s * 0.40                     # 縮んだ後の高さ
+    w = s * 0.50
+    h = s * 0.40
     x0, y0 = ox + (s - w) / 2, oy + (s - h) / 2
     fold = w * 0.24
-    # 書類（右上を折った形）
     d.polygon([(x0, y0), (x0 + w - fold, y0), (x0 + w, y0 + fold), (x0 + w, y0 + h), (x0, y0 + h)], fill=WHITE)
     d.polygon([(x0 + w - fold, y0), (x0 + w - fold, y0 + fold), (x0 + w, y0 + fold)], fill=(200, 214, 228))
-    # PDF の帯
     bh = h * 0.30
     by = y0 + h * 0.52
     d.rectangle([x0 - w * 0.08, by, x0 + w * 0.70, by + bh], fill=RED)
@@ -40,12 +32,10 @@ def motif(d, ox, oy, s, label_font=None):
         tw = d.textlength("PDF", font=label_font)
         bb = label_font.getbbox("PDF")
         d.text((x0 - w * 0.08 + (w * 0.78 - tw) / 2, by + (bh - (bb[3] - bb[1])) / 2 - bb[1]), "PDF", font=label_font, fill=WHITE)
-    # 文字の線
     lw = max(2, s * 0.022)
     for k in range(2):
         yy = y0 + h * (0.20 + 0.15 * k)
         d.line([(x0 + w * 0.12, yy), (x0 + w * (0.62 if k else 0.50), yy)], fill=(160, 178, 196), width=round(lw))
-    # 上下から押す矢印
     aw, ah = s * 0.20, s * 0.13
     cx = ox + s / 2
     for top in (True, False):
@@ -74,7 +64,7 @@ def icon(size, maskable=False, apple=False):
 def og():
     W, H = 1200 * 2, 630 * 2
     im = Image.new("RGB", (W, H))
-    top, bot = (28, 91, 149), (25, 80, 131)  # 他のツールの og.png と同じグラデーション
+    top, bot = (28, 91, 149), (25, 80, 131)
     dr = ImageDraw.Draw(im)
     for yy in range(H):
         t = yy / H

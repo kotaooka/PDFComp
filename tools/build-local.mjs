@@ -1,12 +1,3 @@
-// ローカル版（1 ファイルの HTML）を作る
-//   node tools/build-local.mjs   →  local/PDFComp.html
-// index.html・js/・圧縮エンジン（gs.wasm を gzip して base64 にしたもの）を 1 つの HTML にまとめる。
-// ダブルクリックで開く（file://）と ES モジュールの読み込みとワーカーの起動ができないため、
-// スクリプトはすべて HTML に埋め込み、ワーカーは blob URL から起動する。
-// Chrome は file:// のページからモジュール形式のワーカーを起動できないため、ワーカーはクラシック形式にする
-// （import / export を外し、import.meta.url を self.location.href に置き換える）。
-// 外部への接続（Google Fonts）はなくし、字体は Windows 標準の BIZ UDPゴシックを使う。
-// 出力は入力が同じなら毎回同じバイト列になる（CI で最新かどうかを確かめるため）
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync, constants } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -16,14 +7,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => readFileSync(join(ROOT, p), 'utf8');
 const OUT = join(ROOT, 'local', 'PDFComp.html');
 
-// 置き換え対象が見つからなければ止める（元のファイルが変わってビルドが黙って壊れるのを防ぐ）
 function replaceOnce(text, from, to, what) {
   const n = text.split(from).length - 1;
   if (n !== 1) throw new Error(`${what}：置き換え対象が ${n} 箇所あります（1 箇所のはず）\n${from}`);
   return text.replace(from, () => to);
 }
 
-// ES モジュールの import 行を消し、export を外す（1 つのスクリプトにまとめるため）
 function stripModule(src, what) {
   const out = src
     .replace(/^import .* from '.*';\r?\n/gm, '')
@@ -37,29 +26,23 @@ function checkScript(js, what) {
   return js;
 }
 
-// ---------- ワーカー（Ghostscript + worker.js） ----------
 const gsJs = replaceOnce(read('vendor/ghostpdl-wasm/gs.js'), 'export default Module;', 'const loadGhostscript = Module;', 'gs.js');
 const workerJs = stripModule(read('js/worker.js'), 'worker.js');
 const workerSrc = checkScript(`${gsJs}\n${workerJs}`.replaceAll('import.meta.url', 'self.location.href'), 'ワーカー');
 if (/\bimport\.meta\b/.test(workerSrc)) throw new Error('ワーカー：import.meta が残っています');
 
-// ---------- 画面（options.js + zip.js + app.js） ----------
 const appSrc = checkScript([
   stripModule(read('js/options.js'), 'options.js'),
   stripModule(read('js/zip.js'), 'zip.js'),
   stripModule(read('js/app.js'), 'app.js'),
 ].join('\n'), '画面');
 
-// ---------- 圧縮エンジン ----------
 const wasm = readFileSync(join(ROOT, 'vendor/ghostpdl-wasm/gs.wasm'));
 const wasmGz = gzipSync(wasm, { level: constants.Z_BEST_COMPRESSION });
 const appWasmSize = /const WASM_SIZE = (\d+);/.exec(read('js/app.js'))?.[1];
 if (Number(appWasmSize) !== wasm.length) throw new Error(`js/app.js の WASM_SIZE（${appWasmSize}）が gs.wasm の大きさ（${wasm.length}）と違います`);
 
-// ワーカーの起動：埋め込んだ文字列から作ったクラシック形式のワーカーに、gzip した wasm を Blob で渡す
-// （file:// のページでは、ワーカーから blob URL を fetch できないため）。Blob は最初の 1 回だけ作り、作り直すときは使い回す
 const loader = `
-// ローカル版：埋め込んだワーカーを起動し、圧縮エンジンを渡す
 (() => {
   let url = null, gz = null;
   window.PDFCOMP_LOCAL_WORKER = () => {
@@ -76,7 +59,6 @@ const loader = `
   };
 })();`;
 
-// ---------- HTML ----------
 let html = read('index.html');
 const dataUri = p => `data:image/png;base64,${readFileSync(join(ROOT, p)).toString('base64')}`;
 

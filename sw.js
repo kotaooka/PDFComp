@@ -1,14 +1,8 @@
-// PDF圧縮の Service Worker
-// 公開ファイルを更新したら VERSION を上げる。古いキャッシュは activate 時に削除される
-const VERSION = 'v1.1.6';
+const VERSION = 'v1.1.7';
 const APP_CACHE = `pdfcomp-${VERSION}`;
 const FONT_CACHE = 'pdfcomp-fonts';
-// 圧縮エンジンは別のキャッシュに置き、VERSION を上げても消さない（15 MB を毎回読み直させないため）。
-// エンジン（vendor/ghostpdl-wasm）を入れ替えたときだけ、この名前を変える
 const ENGINE_CACHE = 'pdfcomp-engine-ghostpdl-wasm-1.1.0';
 
-// オフラインで動かすために事前に保存するファイル
-// 圧縮エンジン（gs.wasm、約 15 MB）はここに入れず、最初に使ったときに保存する（見るだけの人に読ませないため）
 const ASSETS = [
   './',
   './index.html',
@@ -43,7 +37,6 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Google Fonts: 一度取得したらキャッシュから返す（オフライン時は代替フォントで表示される）
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(
       caches.open(FONT_CACHE).then(async c => {
@@ -63,7 +56,6 @@ self.addEventListener('fetch', event => {
 
   if (url.origin !== self.location.origin) return;
 
-  // 圧縮エンジン（gs.wasm）: 大きいのでキャッシュを優先する
   if (url.pathname.endsWith('/gs.wasm')) {
     event.respondWith(
       caches.open(ENGINE_CACHE).then(async c => {
@@ -77,7 +69,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // ページ本体: ネットワークを優先し、オフライン時は保存した index.html を返す
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(res => {
@@ -88,8 +79,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // JS・アイコンなど: ページ本体と同じくネットワークを優先し、オフライン時だけキャッシュを返す
-  // （キャッシュを先に返すと、更新直後に新しい index.html と古い JS が組み合わさり、ボタンが動かないことがある）
   event.respondWith(
     caches.open(APP_CACHE).then(async c => {
       try {

@@ -1,7 +1,3 @@
-// まとめて保存するための ZIP 作成（無圧縮）
-// PDF は中身がすでに圧縮されているので、ZIP 側では圧縮せず格納だけ行う（速く、サイズもほぼ変わらない）。
-// ファイル名は UTF-8 で書き、UTF-8 であることを示すフラグ（汎用フラグのビット 11）を立てる。
-// Windows 10 以降のエクスプローラーはこのフラグを読むので、日本語のファイル名も化けない
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -19,7 +15,6 @@ export function crc32(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-// 日時を MS-DOS 形式（2 秒単位）にする
 function dosTime(d) {
   return {
     time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
@@ -27,7 +22,6 @@ function dosTime(d) {
   };
 }
 
-// entries: [{ name, data: Uint8Array }] → Blob（application/zip）
 export function makeZip(entries, now = new Date()) {
   const enc = new TextEncoder();
   const { time, date } = dosTime(now);
@@ -39,10 +33,10 @@ export function makeZip(entries, now = new Date()) {
     const crc = crc32(e.data);
     const size = e.data.length;
     const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034b50, true);   // ローカルファイルヘッダ
-    local.setUint16(4, 20, true);           // 展開に必要なバージョン 2.0
-    local.setUint16(6, 0x0800, true);       // ファイル名は UTF-8
-    local.setUint16(8, 0, true);            // 無圧縮
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
     local.setUint16(10, time, true);
     local.setUint16(12, date, true);
     local.setUint32(14, crc, true);
@@ -53,7 +47,7 @@ export function makeZip(entries, now = new Date()) {
     parts.push(local.buffer, name, e.data);
 
     const cd = new DataView(new ArrayBuffer(46));
-    cd.setUint32(0, 0x02014b50, true);      // 中央ディレクトリ
+    cd.setUint32(0, 0x02014b50, true);
     cd.setUint16(4, 20, true);
     cd.setUint16(6, 20, true);
     cd.setUint16(8, 0x0800, true);
@@ -64,13 +58,13 @@ export function makeZip(entries, now = new Date()) {
     cd.setUint32(20, size, true);
     cd.setUint32(24, size, true);
     cd.setUint16(28, name.length, true);
-    cd.setUint32(42, offset, true);         // ローカルヘッダの位置（他の欄は 0）
+    cd.setUint32(42, offset, true);
     central.push(cd.buffer, name);
     offset += 30 + name.length + size;
   }
   const cdSize = central.reduce((s, p) => s + p.byteLength, 0);
   const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);       // 中央ディレクトリの終端
+  end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, entries.length, true);
   end.setUint16(10, entries.length, true);
   end.setUint32(12, cdSize, true);

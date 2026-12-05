@@ -1,6 +1,3 @@
-// テスト：node tests/test.mjs（Node 20 以降）。失敗があれば終了コード 1
-// 同梱の Ghostscript（vendor/ghostpdl-wasm）を Node で動かし、圧縮・描画・補助関数を確かめる。
-// テスト用の PDF はここで組み立てる（外部のファイルやライブラリを使わない）
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -9,7 +6,6 @@ import loadGhostscript from '../vendor/ghostpdl-wasm/gs.js';
 import { compressArgs, renderArgs, outputName, inspect, monoDpi, formatBytes, PRESETS, TARGET_LEVELS, searchTarget, qualityLabel } from '../js/options.js';
 import { crc32, makeZip } from '../js/zip.js';
 
-// WASM が停止して戻らない場合に備えた全体の制限時間
 setTimeout(() => { console.log('  NG  制限時間（3 分）を超えました'); process.exit(1); }, 180000);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,9 +15,6 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  NG  ${name} ${detail}`); }
 }
 
-// ---------- テスト用 PDF ----------
-// 1 ページに 1,200 × 1,600 画素のカラー画像（乱数を混ぜたグラデーション、Flate 圧縮）を A4 全面に置く。
-// 画像は約 400 dpi 相当なので、標準（150 dpi）で縮小・JPEG 化されて大きく縮むはず
 function makePdf({ pages = 1, extra = '' } = {}) {
   const W = 1200, H = 1600;
   const raw = Buffer.alloc(W * H * 3);
@@ -61,7 +54,6 @@ function makePdf({ pages = 1, extra = '' } = {}) {
   return new Uint8Array(Buffer.concat(parts));
 }
 
-// ---------- Ghostscript の実行（js/worker.js と同じ呼び出し方） ----------
 const wasm = await WebAssembly.compile(fs.readFileSync(path.join(ROOT, 'vendor/ghostpdl-wasm/gs.wasm')));
 async function gs(args, input, output) {
   const log = [];
@@ -73,7 +65,7 @@ async function gs(args, input, output) {
   let rc;
   try { rc = M.callMain(args); } catch (e) { return { rc: 'trap', error: String(e), log }; }
   let out = null;
-  try { out = M.FS.readFile(output); } catch (e) { /* 出力なし */ }
+  try { out = M.FS.readFile(output); } catch (e) { }
   return { rc, out, log };
 }
 
@@ -101,11 +93,8 @@ check('解像度の指定がプリセットより優先される', d72.out && d7
 const gray = await gs(compressArgs({ preset: 'ebook', gray: true }, 'in.pdf', 'out.pdf'), src, 'out.pdf');
 check('白黒にすると色空間が DeviceGray になる', gray.out && /\/DeviceGray/.test(Buffer.from(gray.out).toString('latin1')) && !/\/DeviceRGB/.test(Buffer.from(gray.out).toString('latin1')));
 
-// 画像の幅（出力の画像辞書の /Width）。テスト用 PDF の画像は 1,200 × 1,600 px を A4 全面に置く
 const widthOf = pdf => Number(/\/Subtype\s*\/Image[^>]*?\/Width\s+(\d+)|\/Width\s+(\d+)[^>]*?\/Subtype\s*\/Image/.exec(Buffer.from(pdf).toString('latin1'))?.slice(1).find(Boolean));
 const d120 = await gs(compressArgs({ preset: 'printer', dpi: 120 }, 'in.pdf', 'out.pdf'), src, 'out.pdf');
-// Ghostscript は縦横の解像度の小さいほう（1,600 px ÷ 11.69 in ≒ 136.8 dpi）を画像の解像度とみなす。
-// 既定のしきい値 1.5 だと 136.8 / 120 ≒ 1.14 倍なので縮小されない。しきい値 1.0 なら 120 dpi に縮む
 const expectW = Math.round(1200 * 120 / (1600 / (842 / 72)));
 check('目標の 1.5 倍未満の画像も縮小する（しきい値 1.0）', Math.abs(widthOf(d120.out) - expectW) <= 2, `幅 ${widthOf(d120.out)}（期待 ${expectW}）`);
 
@@ -141,7 +130,6 @@ check('逆転があっても上限は守る', f3.reached && f3.result.size <= 50
 check('画質の表示名', qualityLabel(0.4) === '高' && qualityLabel(0.76) === '標準' && qualityLabel(1.2) === '低' && qualityLabel(2.4) === '最低');
 
 console.log('画質確認用の描画');
-// 圧縮後（150 dpi の画像）を 288 dpi で描く＝画像を拡大する。-dMaxBitmap がないとこの WASM 版は停止する
 const r = await gs(renderArgs('in.pdf', 'page.png', 2, 288), c.out, 'page.png');
 check('圧縮後のページを拡大して描ける', r.rc === 0 && r.out && r.out.length > 1000, `rc=${r.rc} ${r.error ?? ''}`);
 check('PNG が出る', r.out && Buffer.from(r.out.subarray(1, 4)).toString() === 'PNG');

@@ -60,3 +60,30 @@ node tests/test.mjs     # Node 20 以降。失敗があれば終了コード 1
 - **確認済みの挙動**（Ghostscript 10.06.0）：しおり・リンク・文書情報は残る。AcroForm の入力欄は値ごと平坦化される。権限パスワードだけの PDF は制限なしで出力される。埋め込まれていない日本語フォントは代替フォントが埋め込まれ、見た目は保たれるが英数字のテキスト抽出が崩れることがある
 - **事前チェック**（`inspect`）：PDF の中身を文字列として探す目安です。`/Encrypt`（トレーラー）と `/ByteRange`（電子署名）は圧縮されない場所にあるので確実性が高く、`/AcroForm` はオブジェクトストリーム内にあると見落とします
 - **設定の保存**：ブラウザの localStorage（キー `pdfcomp-v1`）。表示テーマは kotaooka.github.io の各ツールで共通のキー `qc-workbench-theme`
+
+## ツールの使い方
+
+### `tools/screenshots.py`
+
+- README 用のスクリーンショットを撮り直す（docs/screenshots/ に保存）
+
+```
+pip install playwright && python -m playwright install chromium
+npm pack @fontsource/biz-udpgothic @fontsource/ibm-plex-mono  → 展開したフォルダを FONT_DIR に置く
+python -m http.server 8765   （リポジトリのルートで起動しておく）
+python tools/screenshots.py FONT_DIR PDF1 PDF2 ...
+```
+
+- 画面と同じ字体（BIZ UDPGothic・IBM Plex Mono）で撮るため、Google Fonts への要求を手元のフォントで返す。
+- PDF は任意（撮影に使ったのは、スキャンした書類と文字だけの一覧の 2 種類）
+
+### `tools/make_images.py`
+
+- アイコン（icons/*.png）と SNS 共有用画像（og.png）を作り直す
+- 図案：書類（PDF）を上下から矢印で押し縮める形。
+- 文字は画像に焼き込むので、日本語フォントは Noto Sans CJK JP を使う（.ttc の index=0 が JP）。
+- 実行: python tools/make_images.py [Noto Sans CJK のフォルダ]
+
+```
+既定は /usr/share/fonts/opentype/noto（Windows なら NotoSansCJK-*.ttc を置いたフォルダを指定）
+```

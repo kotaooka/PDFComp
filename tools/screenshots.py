@@ -1,10 +1,3 @@
-# README 用のスクリーンショットを撮り直す（docs/screenshots/ に保存）
-#   pip install playwright && python -m playwright install chromium
-#   npm pack @fontsource/biz-udpgothic @fontsource/ibm-plex-mono  → 展開したフォルダを FONT_DIR に置く
-#   python -m http.server 8765   （リポジトリのルートで起動しておく）
-#   python tools/screenshots.py FONT_DIR PDF1 PDF2 ...
-# 画面と同じ字体（BIZ UDPGothic・IBM Plex Mono）で撮るため、Google Fonts への要求を手元のフォントで返す。
-# PDF は任意（撮影に使ったのは、スキャンした書類と文字だけの一覧の 2 種類）
 import sys, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -37,7 +30,6 @@ def route_fonts(page):
 
 
 def idle(page):
-    # すべてのファイルの処理が終わるまで待つ
     page.wait_for_function("() => document.querySelectorAll('#files > li').length && ![...document.querySelectorAll('#files .badge')].some(b => /待機|圧縮中|探索|読込/.test(b.textContent))", timeout=300000)
 
 
@@ -54,14 +46,12 @@ with sync_playwright() as p:
     pg.add_style_tag(content='header.top{position:static!important}')
     pg.mouse.move(0, 0)
     pg.screenshot(path=str(OUT / 'main.png'), full_page=True)
-    # 画質の確認（最初のファイル）
     pg.locator('#files > li').first.locator('button', has_text='画質を確認').click()
     pg.wait_for_function("() => document.querySelectorAll('#compare img').length === 2 && !document.querySelector('#compare .wait') && [...document.querySelectorAll('#compare img')].every(i => i.complete && i.naturalWidth)", timeout=60000)
     pg.locator('#cmpA').evaluate('v => { v.scrollTop = 300; v.scrollLeft = 150; }')
     pg.wait_for_timeout(300)
     pg.screenshot(path=str(OUT / 'compare.png'))
     pg.click('#cmpClose')
-    # サイズの上限（1 MB）で圧縮し直す
     pg.click('#modes button[data-mode="target"]')
     pg.click('#targetChips button[data-mb="1"]')
     pg.click('#rerunBtn')

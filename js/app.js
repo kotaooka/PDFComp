@@ -1,12 +1,10 @@
-// PDF圧縮：画面処理
 import { PRESETS, DEFAULT_SETTINGS, TARGET_LEVELS, compressArgs, renderArgs, outputName, inspect, formatBytes, searchTarget, qualityLabel } from './options.js';
 import { makeZip } from './zip.js';
 
 const $ = s => document.querySelector(s);
-const WASM_SIZE = 15533045;   // vendor/ghostpdl-wasm/gs.wasm の大きさ（読み込みの進捗表示に使う。更新したら合わせる）
+const WASM_SIZE = 15533045;
 const STORE_KEY = 'pdfcomp-v1';
 
-// ---------- 表示テーマ（kotaooka.github.io の各ツールで共通） ----------
 const THEME_KEY = 'qc-workbench-theme';
 const THEMES = ['auto', 'light', 'dark'];
 const THEME_LABEL = { auto: '表示：自動', light: '表示：ライト', dark: '表示：ダーク' };
@@ -20,20 +18,18 @@ function applyTheme(t) {
 }
 $('#themeBtn').addEventListener('click', () => {
   theme = THEMES[(THEMES.indexOf(theme) + 1) % 3];
-  try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* 保存できない環境 */ }
+  try { localStorage.setItem(THEME_KEY, theme); } catch (e) { }
   applyTheme(theme);
 });
 window.addEventListener('storage', e => { if (e.key === THEME_KEY || e.key === null) { theme = readTheme(); applyTheme(theme); } });
 applyTheme(theme);
 
-// ---------- タブ ----------
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== b.dataset.tab; });
   window.scrollTo(0, 0);
 }));
 
-// ---------- お知らせ ----------
 let toastTimer = 0;
 function toast(msg) {
   const t = $('#toast');
@@ -41,20 +37,18 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
 }
 
-// ---------- 設定 ----------
 const MB = 1048576;
-const TARGET_CHIPS = [1, 2, 3, 5, 10];   // よく使う上限（MB）。メール添付やシステムの制限によくある値
+const TARGET_CHIPS = [1, 2, 3, 5, 10];
 let settings = { ...DEFAULT_SETTINGS };
-try { Object.assign(settings, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* 壊れた保存値は無視 */ }
+try { Object.assign(settings, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { }
 if (!PRESETS[settings.preset]) settings.preset = DEFAULT_SETTINGS.preset;
 if (settings.mode !== 'target') settings.mode = 'preset';
 if (!(settings.target > 0)) settings.target = DEFAULT_SETTINGS.target;
 
 function saveSettings() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { /* 保存できない環境 */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) { }
 }
 function settingsKey(s) { return JSON.stringify(s.mode === 'target' ? ['target', s.target, s.gray] : ['preset', s.preset, s.dpi, s.gray]); }
-// 上限の表示（MB、小数第 2 位まで、末尾の 0 は省く）
 function mbText(bytes) { return `${Number((bytes / MB).toFixed(2))} MB`; }
 
 document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { settings.mode = b.dataset.mode; onSettingsChanged(); }));
@@ -87,7 +81,6 @@ function renderSettings() {
   document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === settings.mode)));
   $('#presetPanel').hidden = target;
   $('#targetPanel').hidden = !target;
-  // 目標サイズのときは解像度を自動で選ぶので、解像度の指定は出さない
   $('#dpiField').hidden = target;
   $('#dpiHint').hidden = target;
   presetBox.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === settings.preset)));
@@ -110,13 +103,11 @@ function onSettingsChanged() {
 }
 renderSettings();
 
-// ---------- エンジン（ワーカー） ----------
 let worker = null, engineReady = false, jobSeq = 0;
-const jobs = new Map();   // id → { resolve, onProgress }
+const jobs = new Map();
 
 function getWorker() {
   if (worker) return worker;
-  // ローカル版（tools/build-local.mjs）では、HTML に埋め込んだワーカーを window.PDFCOMP_LOCAL_WORKER() が起動する
   worker = window.PDFCOMP_LOCAL_WORKER ? window.PDFCOMP_LOCAL_WORKER() : new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = ev => {
     const m = ev.data;
@@ -136,7 +127,6 @@ function getWorker() {
     }
   };
   worker.onerror = ev => {
-    // ワーカー自体が落ちた場合（モジュールの読み込み失敗など）
     for (const j of jobs.values()) j.resolve({ ok: false, code: 'crash', message: ev.message || 'ワーカーが停止しました', log: [] });
     jobs.clear();
     showEngine(`圧縮エンジンを起動できませんでした：${ev.message || '不明なエラー'}`, null, true);
@@ -155,7 +145,6 @@ function showEngine(text, ratio, isError = false) {
   bar.hidden = ratio == null;
   if (ratio != null) bar.firstElementChild.style.width = `${Math.round(ratio * 100)}%`;
 }
-// Ghostscript を 1 回実行する（ワーカーは 1 つで、依頼は順番に処理される）
 function runGs(args, inputs, outputs, onProgress) {
   const id = ++jobSeq;
   return new Promise(resolve => {
@@ -173,9 +162,6 @@ function stopWorker() {
   showEngine('中止しました。次に圧縮するときにエンジンを読み込み直します。', null);
 }
 
-// ---------- ファイル一覧 ----------
-// item: { id, file, info, status, settings, result(Blob), pages, page, password, error, log, el }
-//   status: queued | running | done | nogain | password | badpassword | error | stopped
 const items = [];
 let itemSeq = 0, busy = false;
 
@@ -224,7 +210,6 @@ async function compressItem(it) {
   it.attempt = 0; it.attemptDpi = 0; it.level = null; it.result = null;
   renderItem(it);
   const s = it.settings;
-  // 1 回圧縮する。失敗したら { failure } を投げる（目標サイズの探索を打ち切るため）
   const data = new Uint8Array(await it.file.arrayBuffer());
   const compressOnce = async level => {
     const r = await runGs(compressArgs(s, 'in.pdf', 'out.pdf', it.password, level), { 'in.pdf': data }, ['out.pdf'], (page, pages) => {
@@ -239,7 +224,6 @@ async function compressItem(it) {
   try {
     if (s.mode === 'target') {
       if (it.file.size <= s.target) {
-        // もともと上限以下なら、画質を落とさないよう圧縮しない
         it.status = 'fits';
       } else {
         const found = await searchTarget(s.target, async i => {
@@ -270,12 +254,10 @@ async function compressItem(it) {
   updateSummary();
 }
 
-// 保存に使えるか（ZIP に入れるか）
 function usable(it) {
   return it.status === 'done' || it.status === 'missed' || (it.status === 'nogain' && !settings.keepSmaller);
 }
 
-// ---------- 一覧の表示 ----------
 function createItemEl(it) {
   const li = document.createElement('li');
   li.innerHTML = `
@@ -308,7 +290,6 @@ function renderItem(it) {
   badge.textContent = it.status === 'nogain' && !settings.keepSmaller ? '完了（大きくなりました）' : label;
   badge.className = `badge ${cls}`;
 
-  // 注意事項
   const warns = [];
   if (it.info?.signed) warns.push('電子署名があります。圧縮すると署名は無効になります');
   if (it.info?.form) warns.push('入力欄は入力済みの値のまま固定されます');
@@ -322,7 +303,6 @@ function renderItem(it) {
   li.querySelector('.itembar').hidden = it.status !== 'running';
   renderProgress(it);
 
-  // サイズ
   const sizes = li.querySelector('.sizes');
   if (it.result) {
     const a = it.file.size, b = it.result.size;
@@ -341,7 +321,6 @@ function renderItem(it) {
     sizes.hidden = true;
   }
 
-  // 上限を決めて圧縮したときの内訳
   const detail = li.querySelector('.detail');
   let dt = '';
   const lim = it.settings?.mode === 'target' ? mbText(it.settings.target) : '';
@@ -355,7 +334,6 @@ function renderItem(it) {
   err.hidden = it.status !== 'error';
   err.textContent = it.error || '';
 
-  // 操作
   const act = li.querySelector('.actions');
   act.replaceChildren();
   const btn = (text, fn, primary) => {
@@ -420,7 +398,6 @@ function updateSummary() {
     total.textContent = items.length ? `${items.length}件` : '';
   }
   $('#zipBtn').disabled = !use.length || busy;
-  // 圧縮したときの設定と今の設定が違うものがあれば「やり直す」を出す
   const now = settingsKey(settings);
   $('#rerunBtn').hidden = busy || !items.some(x => x.settings && settingsKey(x.settings) !== now && x.status !== 'error');
   const nogain = finished.filter(x => x.status === 'nogain' && settings.keepSmaller).length;
@@ -435,7 +412,6 @@ function updateSummary() {
   notice.textContent = msgs.join(' ');
 }
 
-// ---------- 保存 ----------
 function download(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -451,7 +427,6 @@ $('#zipBtn').addEventListener('click', async () => {
   const used = new Set();
   const entries = [];
   for (const it of list) {
-    // 同じ名前のファイルが複数あるときは (2) などを付ける
     let name = outputName(it.file.name), n = 1;
     while (used.has(name.toLowerCase())) name = outputName(it.file.name).replace(/\.pdf$/i, ` (${++n}).pdf`);
     used.add(name.toLowerCase());
@@ -482,14 +457,12 @@ $('#clearBtn').addEventListener('click', () => {
   updateSummary();
 });
 
-// ---------- ファイルの受け取り ----------
 const input = $('#fileInput');
 $('#pickBtn').addEventListener('click', e => { e.stopPropagation(); input.click(); });
 $('#drop').addEventListener('click', () => input.click());
 $('#drop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
 input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
 
-// ページのどこに落としても受け付ける
 let dragDepth = 0;
 window.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; $('#drop').classList.add('over'); } });
 window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#drop').classList.remove('over'); });
@@ -502,7 +475,6 @@ window.addEventListener('drop', e => {
   addFiles(e.dataTransfer.files);
 });
 
-// アプリとして追加した場合（Chrome・Edge）：エクスプローラーの「プログラムから開く」で渡された PDF を受け取る
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async params => {
     if (!params.files?.length) return;
@@ -510,9 +482,8 @@ if ('launchQueue' in window) {
   });
 }
 
-// ---------- 画質の確認 ----------
 const dlg = $('#compare');
-let cmp = null;   // { it, page, seq }
+let cmp = null;
 
 function openCompare(it) {
   cmp = { it, page: 1, seq: 0 };
@@ -541,9 +512,8 @@ async function renderCompare() {
   const sources = [it.file, it.result];
   for (let k = 0; k < 2; k++) {
     const data = new Uint8Array(await sources[k].arrayBuffer());
-    // 圧縮前のファイルだけパスワードが要る（圧縮後はかかっていない）
     const r = await runGs(renderArgs('in.pdf', 'page.png', cmp.page, dpi, k === 0 ? it.password : undefined), { 'in.pdf': data }, ['page.png']);
-    if (!cmp || seq !== cmp.seq) return;   // 途中でページや倍率が変わった
+    if (!cmp || seq !== cmp.seq) return;
     const v = views[k];
     v.querySelectorAll('.wait').forEach(x => x.remove());
     if (!r.ok) { const w = document.createElement('div'); w.className = 'wait'; w.textContent = `表示できませんでした：${r.message}`; v.append(w); continue; }
@@ -553,7 +523,6 @@ async function renderCompare() {
     if (!img) { img = document.createElement('img'); img.alt = k ? '圧縮後' : '圧縮前'; v.append(img); }
     const old = img.src;
     img.onload = () => {
-      // 「等倍」は 96 dpi（CSS の 1px = 1/96 インチ）で描くので、画像の画素数のまま表示すれば実寸になる
       if (keep) { v.scrollLeft = keep.x; v.scrollTop = keep.y; }
       else if (cmp?.frac) { v.scrollLeft = cmp.frac.x * v.scrollWidth; v.scrollTop = cmp.frac.y * v.scrollHeight; }
       if (old) URL.revokeObjectURL(old);
@@ -562,7 +531,6 @@ async function renderCompare() {
   }
 }
 
-// 2 つの表示を一緒にスクロールする
 let syncing = false;
 for (const [a, b] of [[$('#cmpA'), $('#cmpB')], [$('#cmpB'), $('#cmpA')]]) {
   a.addEventListener('scroll', () => {
@@ -576,7 +544,6 @@ $('#cmpPrev').addEventListener('click', () => { cmp.page--; renderCompare(); });
 $('#cmpNext').addEventListener('click', () => { cmp.page++; renderCompare(); });
 $('#cmpPage').addEventListener('change', e => { cmp.page = Number(e.target.value) || 1; renderCompare(); });
 $('#cmpZoom').addEventListener('change', () => {
-  // 倍率を変えたら、同じ場所が見えるようにスクロール位置を割合で引き継ぐ
   const a = $('#cmpA');
   cmp.frac = a.scrollWidth ? { x: a.scrollLeft / a.scrollWidth, y: a.scrollTop / a.scrollHeight } : null;
   for (const v of [$('#cmpA'), $('#cmpB')]) { const img = v.querySelector('img'); if (img) { URL.revokeObjectURL(img.src); img.remove(); } }
@@ -588,7 +555,6 @@ dlg.addEventListener('close', () => {
   cmp = null;
 });
 
-// ---------- オフライン用の Service Worker ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => { /* 登録できなくても動作には影響しない */ });
+  navigator.serviceWorker.register('sw.js').catch(() => { });
 }
