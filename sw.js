@@ -1,4 +1,4 @@
-const VERSION = 'v1.1.7';
+const VERSION = 'v1.1.8';
 const APP_CACHE = `pdfcomp-${VERSION}`;
 const FONT_CACHE = 'pdfcomp-fonts';
 const ENGINE_CACHE = 'pdfcomp-engine-ghostpdl-wasm-1.1.0';
