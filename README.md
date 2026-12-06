@@ -1,8 +1,30 @@
-# PDF圧縮（PDFComp）
+<div align="center">
 
-PDF のファイルサイズを小さくする Web ツールです。スキャンした書類や写真の多い報告書を、メールやシステムに添付できる大きさまで縮めます。
+<img src="icons/icon-512.png" width="112" alt="">
 
-**https://kotaooka.github.io/PDFComp/**
+<h1>PDF圧縮（PDFComp）</h1>
+
+<p><b>PDF のファイルサイズを小さくする Web ツールです。</b><br>
+スキャンした書類や写真の多い報告書を、メールやシステムに添付できる大きさまで縮めます。</p>
+
+<p>
+<a href="https://kotaooka.github.io/PDFComp/"><b>Web 版を開く</b></a> ·
+<a href="#使い方"><b>使い方</b></a> ·
+<a href="#圧縮で変わること"><b>圧縮で変わること</b></a> ·
+<a href="#動作環境"><b>動作環境</b></a>
+</p>
+
+<p>
+<a href="https://github.com/kotaooka/PDFComp/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/kotaooka/PDFComp/test.yml?branch=main&style=flat&label=tests" alt="tests"></a>
+<img src="https://img.shields.io/badge/PWA-offline-1d5c96?style=flat" alt="PWA offline">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/kotaooka/PDFComp?style=flat&color=1d5c96" alt="License"></a>
+</p>
+
+<p>
+<img src="docs/screenshots/main.png" width="800" alt="圧縮の結果">
+</p>
+
+</div>
 
 インストールは不要で、ブラウザで開くだけで使えます。
 
@@ -10,8 +32,6 @@ PDF のファイルサイズを小さくする Web ツールです。スキャ�
 - 画面の字体（BIZ UDPゴシック・IBM Plex Mono）は Google Fonts から読み込むため、開いたときに Google のサーバーへ接続します
 - 複数のファイルをまとめて圧縮し、ZIP でまとめて保存できます
 - 一度開けば**オフラインでも動きます**。PC やスマートフォンにアプリとして追加することもできます
-
-![圧縮の結果](docs/screenshots/main.png)
 
 ---
 
